@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#7B3CF0" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="NS Leads" />
+  <title>Never Sleep Leads · 33 Franchise Forms</title>
+  <link rel="icon" type="image/png" href="assets/favicon.png" />
+  <link rel="apple-touch-icon" href="assets/favicon.png" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="lockScreen" class="lock-screen hidden" aria-live="polite">
+    <div class="lock-card">
+      <img src="assets/bat.png" alt="Never Sleep" class="lock-logo" />
+      <h1>Private Lead Tracker</h1>
+      <p id="lockMessage">Open using the private link from Daksh, or paste your access key below.</p>
+      <form id="unlockForm" class="unlock-form">
+        <input
+          id="keyInput"
+          type="password"
+          autocomplete="off"
+          placeholder="Paste 43-char access key"
+          aria-label="Access key"
+          required
+        />
+        <button type="submit" class="btn-primary">Unlock 33 Forms</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="appShell" class="app-shell hidden">
+    <header class="top-bar">
+      <div class="top-bar-inner">
+        <div class="brand-group">
+          <img src="assets/bat.png" alt="Never Sleep" class="brand-bat" />
+          <div>
+            <div class="brand-title">Never Sleep Leads</div>
+            <div class="brand-sub" id="headerProgressText">0 / 33 contacted</div>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button id="themeToggle" class="icon-btn" type="button" aria-label="Toggle dark mode" title="Toggle theme">
+            <span id="themeIcon">🌙</span>
+          </button>
+          <button id="backupBtn" class="icon-btn" type="button" aria-label="Backup and sync" title="Backup / Reset">
+            <span>⚙️</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <main class="main-content">
+      <!-- PAGE 1: TO-DO & TRACKER -->
+      <section id="pageTracker" class="page active" aria-label="To-Do & Contact Tracker">
+        <div class="progress-card">
+          <div class="progress-top">
+            <span class="progress-label">Outreach Progress</span>
+            <span class="progress-count" id="progressRatio">0 of 33 contacted</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="progressFill" style="width: 0%"></div>
+          </div>
+          <div class="progress-pills" id="quickCountsRow"></div>
+        </div>
+
+        <div class="wa-template-bar">
+          <div class="wa-bar-label">WhatsApp message:</div>
+          <div class="wa-pills" role="group" aria-label="WhatsApp template">
+            <button type="button" class="wa-pill active" data-tpl="intro">Intro + Brochure</button>
+            <button type="button" class="wa-pill" data-tpl="quick">Quick Call</button>
+            <button type="button" class="wa-pill" data-tpl="followup">Follow-Up</button>
+          </div>
+        </div>
+
+        <div class="controls-sticky">
+          <div class="search-sort-row">
+            <div class="search-wrap">
+              <span class="search-icon">🔍</span>
+              <input id="searchInput" type="search" placeholder="Search name, phone, city, notes..." aria-label="Search leads" />
+              <button id="clearSearchBtn" class="clear-search hidden" type="button" aria-label="Clear search">✕</button>
+            </div>
+            <select id="sortSelect" aria-label="Sort leads">
+              <option value="priority">Hot First</option>
+              <option value="newest">Newest</option>
+              <option value="city">City A–Z</option>
+              <option value="status">Status</option>
+            </select>
+          </div>
+
+          <div class="chip-scroll" id="statusChips" role="tablist" aria-label="Filter by status"></div>
+
+          <div class="attr-filter-row">
+            <button type="button" class="attr-chip" data-attr="hot">🔥 Hot</button>
+            <button type="button" class="attr-chip" data-attr="budget">💰 ₹25–35L</button>
+            <button type="button" class="attr-chip" data-attr="tricity">📍 Tricity</button>
+            <button type="button" class="attr-chip" data-attr="immediate">⚡ &lt;30d</button>
+            <button type="button" class="attr-chip" data-attr="exp">🏪 Exp</button>
+            <button type="button" id="clearFiltersBtn" class="clear-filters-btn hidden">Reset</button>
+          </div>
+        </div>
+
+        <div class="results-meta" id="resultsMeta">Showing 33 of 33 leads</div>
+        <div id="leadsList" class="leads-list"></div>
+      </section>
+
+      <!-- PAGE 2: STATS HIGHLIGHTS -->
+      <section id="pageStats" class="page" aria-label="Form Statistics Highlights">
+        <div class="kpi-grid" id="kpiGrid"></div>
+
+        <div class="stats-card">
+          <div class="stats-card-head">
+            <h2>Harsh's Outreach Progress</h2>
+            <span class="stats-badge" id="outreachPctBadge">0%</span>
+          </div>
+          <div class="stacked-bar" id="outreachStackedBar"></div>
+          <div class="outreach-legend" id="outreachLegend"></div>
+          <button type="button" id="shareUpdateBtn" class="btn-wa-share">
+            <span>📲</span> Share Progress on WhatsApp
+          </button>
+        </div>
+
+        <div class="stats-card">
+          <div class="stats-card-head">
+            <h2>Locations Requested</h2>
+            <span class="stats-hint">Tap a city to view leads</span>
+          </div>
+          <div id="locationBars" class="bar-list"></div>
+        </div>
+
+        <div class="stats-card">
+          <div class="stats-card-head">
+            <h2>Applicant Qualification</h2>
+          </div>
+          <div class="donut-grid" id="qualDonuts"></div>
+          <div class="insight-callout" id="powerOverlapBox"></div>
+        </div>
+
+        <div class="stats-card">
+          <div class="stats-card-head">
+            <h2>Start Timeline</h2>
+            <span class="stats-hint">Tap to filter</span>
+          </div>
+          <div id="timelineBars" class="bar-list"></div>
+        </div>
+
+        <div class="stats-card">
+          <div class="stats-card-head">
+            <h2>Submissions by Day &amp; Time (IST)</h2>
+          </div>
+          <div id="dayChart" class="day-bars"></div>
+          <div id="todPills" class="tod-grid"></div>
+        </div>
+
+        <div class="ad-ref-strip" id="adRefStrip"></div>
+      </section>
+    </main>
+
+    <nav class="bottom-nav" aria-label="Main navigation">
+      <button type="button" class="nav-tab active" data-page="tracker">
+        <span class="nav-icon">📋</span>
+        <span class="nav-label">Tracker</span>
+        <span class="nav-badge" id="navTodoBadge">33</span>
+      </button>
+      <button type="button" class="nav-tab" data-page="stats">
+        <span class="nav-icon">📊</span>
+        <span class="nav-label">Stats</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- BACKUP / SETTINGS MODAL -->
+  <div id="backupModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="backupTitle">
+    <div class="modal-sheet">
+      <div class="modal-head">
+        <h2 id="backupTitle">Tracker Settings &amp; Backup</h2>
+        <button type="button" id="closeModalBtn" class="icon-btn" aria-label="Close">✕</button>
+      </div>
+      <p class="modal-desc">
+        Your call statuses and notes save automatically on this phone. Export a backup if switching devices.
+      </p>
+      <div class="modal-actions">
+        <button type="button" id="exportStateBtn" class="btn-secondary">⬇️ Export Progress (.json)</button>
+        <label class="btn-secondary file-label">
+          ⬆️ Import Progress (.json)
+          <input type="file" id="importStateInput" accept="application/json,.json" hidden />
+        </label>
+        <button type="button" id="copyShareLinkBtn" class="btn-secondary">🔗 Copy Private Share Link</button>
+        <button type="button" id="resetStateBtn" class="btn-danger">🗑️ Reset All Statuses to To Do</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SNACKBAR -->
+  <div id="snackbar" class="snackbar hidden" role="status" aria-live="polite">
+    <span id="snackbarText"></span>
+    <button type="button" id="snackbarUndoBtn" class="snackbar-undo hidden">Undo</button>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
