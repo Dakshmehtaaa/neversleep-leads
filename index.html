@@ -21,18 +21,30 @@
   <div id="lockScreen" class="lock-screen hidden" aria-live="polite">
     <div class="lock-card">
       <img src="assets/bat.png" alt="Never Sleep" class="lock-logo" />
-      <h1>Private Lead Tracker</h1>
-      <p id="lockMessage">Open using the private link from Daksh, or paste your access key below.</p>
+      <h1>Never Sleep Leads</h1>
+      <p id="lockMessage">Private Franchise Tracker · Authorized emails only</p>
       <form id="unlockForm" class="unlock-form">
         <input
-          id="keyInput"
-          type="password"
-          autocomplete="off"
-          placeholder="Paste 43-char access key"
-          aria-label="Access key"
+          id="emailInput"
+          type="email"
+          autocomplete="email"
+          placeholder="Email address"
+          aria-label="Email address"
           required
         />
-        <button type="submit" class="btn-primary">Unlock 33 Forms</button>
+        <div class="pwd-wrap">
+          <input
+            id="passwordInput"
+            type="password"
+            autocomplete="current-password"
+            placeholder="Password"
+            aria-label="Password"
+            required
+          />
+          <button type="button" id="togglePwdBtn" class="pwd-toggle" aria-label="Show password">👁️</button>
+        </div>
+        <p id="loginError" class="login-error hidden" role="alert"></p>
+        <button type="submit" id="loginSubmitBtn" class="btn-primary">Sign In</button>
       </form>
     </div>
   </div>
@@ -184,6 +196,7 @@
         <h2 id="backupTitle">Tracker Settings &amp; Backup</h2>
         <button type="button" id="closeModalBtn" class="icon-btn" aria-label="Close">✕</button>
       </div>
+      <p class="modal-user hidden" id="signedInUser"></p>
       <p class="modal-desc">
         Your call statuses and notes save automatically on this phone. Export a backup if switching devices.
       </p>
@@ -193,7 +206,8 @@
           ⬆️ Import Progress (.json)
           <input type="file" id="importStateInput" accept="application/json,.json" hidden />
         </label>
-        <button type="button" id="copyShareLinkBtn" class="btn-secondary">🔗 Copy Private Share Link</button>
+        <button type="button" id="copyAppLinkBtn" class="btn-secondary">🔗 Copy App Link</button>
+        <button type="button" id="signOutBtn" class="btn-secondary">🚪 Sign Out</button>
         <button type="button" id="resetStateBtn" class="btn-danger">🗑️ Reset All Statuses to To Do</button>
       </div>
     </div>

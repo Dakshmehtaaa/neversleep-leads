@@ -1,7 +1,8 @@
 (() => {
   "use strict";
 
-  const KEY_STORAGE = "ns_leads_key_v1";
+  const SESSION_STORAGE = "ns_leads_session_v2";
+  const LEGACY_KEY_STORAGE = "ns_leads_key_v1";
   const STATE_STORAGE = "ns_leads_state_v1";
   const THEME_STORAGE = "ns_leads_theme_v1";
   const WA_TPL_STORAGE = "ns_leads_wa_tpl_v1";
@@ -33,6 +34,8 @@
   let openDrawers = new Set();
   let snackbarTimer = null;
   let lastUndo = null;
+  let eventsBound = false;
+  let currentEmail = "";
 
   const $ = (id) => document.getElementById(id);
 
@@ -59,31 +62,69 @@
     return arr;
   }
 
-  function b64UrlToBytes(b64u) {
-    let b64 = b64u.trim().replace(/-/g, "+").replace(/_/g, "/");
-    while (b64.length % 4) b64 += "=";
-    return b64ToBytes(b64);
+  function bytesToB64(bytes) {
+    let bin = "";
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
   }
 
-  async function decryptLeads(keyB64u) {
-    const resp = await fetch("leads.enc.json", { cache: "no-store" });
-    if (!resp.ok) throw new Error("Could not load encrypted leads file.");
-    const enc = await resp.json();
-    const keyBytes = b64UrlToBytes(keyB64u);
-    if (keyBytes.length !== 32) throw new Error("Invalid key length.");
-    const cryptoKey = await crypto.subtle.importKey(
-      "raw",
-      keyBytes,
-      { name: "AES-GCM" },
+  async function sha256Hex(str) {
+    const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+    return Array.from(new Uint8Array(buf))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+  }
+
+  async function deriveKek(email, password, saltBytes, iterations) {
+    const raw = new TextEncoder().encode(`${email}:${password}`);
+    const baseKey = await crypto.subtle.importKey("raw", raw, "PBKDF2", false, ["deriveKey"]);
+    return crypto.subtle.deriveKey(
+      { name: "PBKDF2", salt: saltBytes, iterations, hash: "SHA-256" },
+      baseKey,
+      { name: "AES-GCM", length: 256 },
       false,
       ["decrypt"]
     );
+  }
+
+  async function decryptPayloadWithDek(enc, dekBytes) {
+    const dekKey = await crypto.subtle.importKey("raw", dekBytes, { name: "AES-GCM" }, false, ["decrypt"]);
     const plainBuf = await crypto.subtle.decrypt(
-      { name: "AES-GCM", iv: b64ToBytes(enc.iv) },
-      cryptoKey,
-      b64ToBytes(enc.data)
+      { name: "AES-GCM", iv: b64ToBytes(enc.payload.iv) },
+      dekKey,
+      b64ToBytes(enc.payload.data)
     );
     return JSON.parse(new TextDecoder().decode(plainBuf));
+  }
+
+  async function unlockWithCredentials(email, password) {
+    const resp = await fetch("leads.enc.json", { cache: "no-store" });
+    if (!resp.ok) throw new Error("Could not load encrypted leads file.");
+    const enc = await resp.json();
+    const e = email.trim().toLowerCase();
+    const tag = (await sha256Hex(`${enc.emailSalt}:${e}`)).slice(0, 24);
+    const slot = (enc.slots || []).find((s) => s.tag === tag);
+    if (!slot) throw new Error("Access denied.");
+    const kek = await deriveKek(e, password, b64ToBytes(slot.salt), enc.iterations);
+    const dekBuf = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv: b64ToBytes(slot.iv) },
+      kek,
+      b64ToBytes(slot.wrapped)
+    );
+    const dekBytes = new Uint8Array(dekBuf);
+    const data = await decryptPayloadWithDek(enc, dekBytes);
+    localStorage.setItem(SESSION_STORAGE, JSON.stringify({ email: e, dek: bytesToB64(dekBytes) }));
+    return { email: e, data };
+  }
+
+  async function unlockWithSession(session) {
+    const resp = await fetch("leads.enc.json", { cache: "no-store" });
+    if (!resp.ok) throw new Error("Could not load encrypted leads file.");
+    const enc = await resp.json();
+    const dekBytes = b64ToBytes(session.dek);
+    if (dekBytes.length !== 32) throw new Error("Invalid session.");
+    const data = await decryptPayloadWithDek(enc, dekBytes);
+    return { email: session.email, data };
   }
 
   function getLeadState(id) {
@@ -499,6 +540,9 @@
   }
 
   function bindEvents() {
+    if (eventsBound) return;
+    eventsBound = true;
+
     $("themeToggle").addEventListener("click", () => {
       const curr = document.documentElement.getAttribute("data-theme");
       applyTheme(curr === "dark" ? "light" : "dark");
@@ -688,13 +732,23 @@
       reader.readAsText(file);
     });
 
-    $("copyShareLinkBtn").addEventListener("click", () => {
-      const key = localStorage.getItem(KEY_STORAGE) || "";
-      const url = `${location.origin}${location.pathname}#k=${key}`;
+    $("copyAppLinkBtn").addEventListener("click", () => {
+      const url = `${location.origin}${location.pathname}`;
       navigator.clipboard?.writeText(url).then(() => {
         $("backupModal").classList.add("hidden");
-        showSnackbar("Private link copied");
+        showSnackbar("App link copied");
       });
+    });
+
+    $("signOutBtn").addEventListener("click", () => {
+      localStorage.removeItem(SESSION_STORAGE);
+      leadsData = [];
+      currentEmail = "";
+      $("backupModal").classList.add("hidden");
+      $("appShell").classList.add("hidden");
+      $("passwordInput").value = "";
+      $("loginError").classList.add("hidden");
+      $("lockScreen").classList.remove("hidden");
     });
 
     $("resetStateBtn").addEventListener("click", () => {
@@ -707,15 +761,18 @@
     });
   }
 
-  async function tryUnlock(keyB64u) {
-    const data = await decryptLeads(keyB64u);
-    localStorage.setItem(KEY_STORAGE, keyB64u.trim());
+  function enterApp({ email, data }) {
+    currentEmail = email || "";
     leadsData = data.leads || [];
     metaSummary = data.metaSummary || {};
     try {
       userState = JSON.parse(localStorage.getItem(STATE_STORAGE) || "{}") || {};
     } catch {
       userState = {};
+    }
+    if (currentEmail) {
+      $("signedInUser").textContent = `Signed in as ${currentEmail}`;
+      $("signedInUser").classList.remove("hidden");
     }
     $("lockScreen").classList.add("hidden");
     $("appShell").classList.remove("hidden");
@@ -725,27 +782,48 @@
 
   async function init() {
     applyTheme(localStorage.getItem(THEME_STORAGE) || "light");
+    localStorage.removeItem(LEGACY_KEY_STORAGE);
 
-    const hashMatch = location.hash.match(/k=([A-Za-z0-9\-_]+)/);
-    const key = hashMatch ? hashMatch[1] : localStorage.getItem(KEY_STORAGE);
-
-    if (key) {
+    const savedRaw = localStorage.getItem(SESSION_STORAGE);
+    if (savedRaw) {
       try {
-        await tryUnlock(key);
-        return;
-      } catch (err) {
-        $("lockMessage").textContent = "Access key invalid or data failed to decrypt. Paste a valid key:";
+        const session = JSON.parse(savedRaw);
+        if (session?.dek) {
+          const unlocked = await unlockWithSession(session);
+          enterApp(unlocked);
+          return;
+        }
+      } catch {
+        localStorage.removeItem(SESSION_STORAGE);
       }
     }
 
     $("lockScreen").classList.remove("hidden");
+    $("togglePwdBtn").addEventListener("click", () => {
+      const inp = $("passwordInput");
+      const show = inp.type === "password";
+      inp.type = show ? "text" : "password";
+      $("togglePwdBtn").textContent = show ? "🙈" : "👁️";
+    });
+
     $("unlockForm").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const entered = $("keyInput").value.trim();
+      const email = $("emailInput").value.trim();
+      const password = $("passwordInput").value;
+      const btn = $("loginSubmitBtn");
+      const errEl = $("loginError");
+      errEl.classList.add("hidden");
+      btn.disabled = true;
+      btn.textContent = "Verifying...";
       try {
-        await tryUnlock(entered);
+        const unlocked = await unlockWithCredentials(email, password);
+        enterApp(unlocked);
       } catch {
-        $("lockMessage").textContent = "Wrong key. Check the link from Daksh and try again.";
+        errEl.textContent = "Access denied. Check your email and password.";
+        errEl.classList.remove("hidden");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Sign In";
       }
     });
   }
