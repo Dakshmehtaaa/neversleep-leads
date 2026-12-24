@@ -97,10 +97,21 @@
     return JSON.parse(new TextDecoder().decode(plainBuf));
   }
 
+  // A failed download is not a wrong password: callers must keep the session and say so.
+  async function loadEncrypted() {
+    try {
+      const resp = await fetch("leads.enc.json", { cache: "no-store" });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      return await resp.json();
+    } catch {
+      const err = new Error("Could not load the leads. Check your connection and try again.");
+      err.offline = true;
+      throw err;
+    }
+  }
+
   async function unlockWithCredentials(email, password) {
-    const resp = await fetch("leads.enc.json", { cache: "no-store" });
-    if (!resp.ok) throw new Error("Could not load encrypted leads file.");
-    const enc = await resp.json();
+    const enc = await loadEncrypted();
     const e = email.trim().toLowerCase();
     const tag = (await sha256Hex(`${enc.emailSalt}:${e}`)).slice(0, 24);
     const slot = (enc.slots || []).find((s) => s.tag === tag);
@@ -118,9 +129,7 @@
   }
 
   async function unlockWithSession(session) {
-    const resp = await fetch("leads.enc.json", { cache: "no-store" });
-    if (!resp.ok) throw new Error("Could not load encrypted leads file.");
-    const enc = await resp.json();
+    const enc = await loadEncrypted();
     const dekBytes = b64ToBytes(session.dek);
     if (dekBytes.length !== 32) throw new Error("Invalid session.");
     const data = await decryptPayloadWithDek(enc, dekBytes);
@@ -129,6 +138,21 @@
 
   function getLeadState(id) {
     return userState[id] || { status: "To Do", note: "", updatedAt: null };
+  }
+
+  // Keeps only well-formed entries, so a wrong or damaged file can never break the counts.
+  function cleanState(raw) {
+    const clean = {};
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return clean;
+    for (const [id, st] of Object.entries(raw)) {
+      if (!st || typeof st !== "object" || !STATUSES.includes(st.status)) continue;
+      clean[id] = {
+        status: st.status,
+        note: typeof st.note === "string" ? st.note : "",
+        updatedAt: typeof st.updatedAt === "string" ? st.updatedAt : null,
+      };
+    }
+    return clean;
   }
 
   function saveUserState() {
@@ -290,7 +314,7 @@
     $("resultsMeta").textContent = parts.join(" · ");
 
     if (!list.length) {
-      $("leadsList").innerHTML = `<div class="empty-state">No leads match these filters.<br/>Tap <strong>Reset</strong> to show all 33 forms.</div>`;
+      $("leadsList").innerHTML = `<div class="empty-state">No leads match these filters.<br/>Tap <strong>Reset</strong> to show all ${leadsData.length} forms.</div>`;
       return;
     }
 
@@ -689,7 +713,7 @@
         if (s === "Interested") interestedNames.push(`${l.name} (${l.location})`);
       }
       const contacted = leadsData.length - counts["To Do"];
-      let msg = `Never Sleep Franchise Leads Update (${contacted}/33 contacted):\n• Interested: ${counts["Interested"]}\n• Follow Up: ${counts["Follow Up"]}\n• WA Sent: ${counts["WA Sent"]}\n• Called: ${counts["Called"]}\n• To Do: ${counts["To Do"]}\n• Not a Fit: ${counts["Not a Fit"]}`;
+      let msg = `Never Sleep Franchise Leads Update (${contacted}/${leadsData.length} contacted):\n• Interested: ${counts["Interested"]}\n• Follow Up: ${counts["Follow Up"]}\n• WA Sent: ${counts["WA Sent"]}\n• Called: ${counts["Called"]}\n• To Do: ${counts["To Do"]}\n• Not a Fit: ${counts["Not a Fit"]}`;
       if (interestedNames.length) {
         msg += `\n\nInterested:\n- ${interestedNames.join("\n- ")}`;
       }
@@ -713,18 +737,21 @@
 
     $("importStateInput").addEventListener("change", (e) => {
       const file = e.target.files?.[0];
+      e.target.value = ""; // so the same file can be picked again
       if (!file) return;
       const reader = new FileReader();
       reader.onload = () => {
         try {
-          const parsed = JSON.parse(String(reader.result));
-          if (typeof parsed === "object" && parsed) {
-            userState = parsed;
-            saveUserState();
-            renderAll();
-            $("backupModal").classList.add("hidden");
-            showSnackbar("Progress imported");
+          const imported = cleanState(JSON.parse(String(reader.result)));
+          if (!Object.keys(imported).length) {
+            showSnackbar("No lead progress found in this file");
+            return;
           }
+          userState = imported;
+          saveUserState();
+          renderAll();
+          $("backupModal").classList.add("hidden");
+          showSnackbar("Progress imported");
         } catch {
           showSnackbar("Invalid JSON backup file");
         }
@@ -752,7 +779,7 @@
     });
 
     $("resetStateBtn").addEventListener("click", () => {
-      if (!confirm("Reset all 33 leads back to 'To Do' and clear notes?")) return;
+      if (!confirm(`Reset all ${leadsData.length} leads back to 'To Do' and clear notes?`)) return;
       userState = {};
       saveUserState();
       renderAll();
@@ -766,7 +793,7 @@
     leadsData = data.leads || [];
     metaSummary = data.metaSummary || {};
     try {
-      userState = JSON.parse(localStorage.getItem(STATE_STORAGE) || "{}") || {};
+      userState = cleanState(JSON.parse(localStorage.getItem(STATE_STORAGE) || "{}"));
     } catch {
       userState = {};
     }
@@ -783,6 +810,7 @@
   async function init() {
     applyTheme(localStorage.getItem(THEME_STORAGE) || "light");
     localStorage.removeItem(LEGACY_KEY_STORAGE);
+    bindLogin(); // before restoring a session, so the form also works after signing out
 
     const savedRaw = localStorage.getItem(SESSION_STORAGE);
     if (savedRaw) {
@@ -793,12 +821,20 @@
           enterApp(unlocked);
           return;
         }
-      } catch {
-        localStorage.removeItem(SESSION_STORAGE);
+      } catch (err) {
+        if (err?.offline) {
+          $("loginError").textContent = err.message;
+          $("loginError").classList.remove("hidden");
+        } else {
+          localStorage.removeItem(SESSION_STORAGE);
+        }
       }
     }
 
     $("lockScreen").classList.remove("hidden");
+  }
+
+  function bindLogin() {
     $("togglePwdBtn").addEventListener("click", () => {
       const inp = $("passwordInput");
       const show = inp.type === "password";
@@ -818,8 +854,8 @@
       try {
         const unlocked = await unlockWithCredentials(email, password);
         enterApp(unlocked);
-      } catch {
-        errEl.textContent = "Access denied. Check your email and password.";
+      } catch (err) {
+        errEl.textContent = err?.offline ? err.message : "Access denied. Check your email and password.";
         errEl.classList.remove("hidden");
       } finally {
         btn.disabled = false;
